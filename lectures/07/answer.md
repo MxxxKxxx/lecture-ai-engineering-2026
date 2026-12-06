@@ -8,6 +8,7 @@
 - STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：
 
 ```text
+  # aws_lambda_function.chat will be created
   + resource "aws_lambda_function" "chat" {
       + architectures                  = (known after apply)
       + arn                            = (known after apply)
@@ -62,16 +63,15 @@
 - STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
 
 ```text
-Using model: 
-us.amazon.nova-lite-v1:0
-Bedrock response: 
-{"output": {"message": {"content": [{"text": "こんにちは！今日はどんなことをお手伝いできるでしょうか？質問や話したいことがありましたら、遠慮なく教えてくださいね。楽しいおしゃべりをしましょう！"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 3, "outputTokens": 37, "totalTokens": 40, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
+2026-12-06T11:12:23.334000+00:00 2026/12/06/[$LATEST]d5481723fb79410c80bc5ba9228363de Using model: us.amazon.nova-lite-v1:0
+2026-12-06T11:12:24.250000+00:00 2026/12/06/[$LATEST]d5481723fb79410c80bc5ba9228363de Bedrock response: {"output": {"message": {"content": [{"text": "こんにちは！今日はどんなことをお手伝いできるでしょうか？質問や話したいことがありましたら、遠慮なく教えてくださいね。楽しいおしゃべりをしましょう！"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 3, "outputTokens": 37, "totalTokens": 40, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
+2026-12-06T11:12:24.255000+00:00 2026/12/06/[$LATEST]d5481723fb79410c80bc5ba9228363de REPORT RequestId: 0dcfaaef-0d4d-407d-8233-e48a652ebcb1 Duration: 2677.35 ms    Billed Duration: 2997 ms        Memory Size: 128 MB     Max Memory Used: 90 MB  Init Duration: 319.19 ms
 REPORT RequestId: 
 0dcfaaef-0d4d-407d-8233-e48a652ebcb1 Duration: 2677.35 ms    Billed Duration: 2997 ms        Memory Size: 128 MB     Max Memory Used: 90 MB  Init Duration: 319.19 ms
 ```
 
 - 気づき・疑問：
-・実行時間約2.7秒のうち約1.8秒は Bedrock クライアントの準備（初回のみ）。2回目以降は短くなる。
+・実行時間約2.7秒のうち約1.8秒は Bedrock クライアントの準備（初回のみ）。2回目以降は短くなるはず。
 ・Billed Duration（2997 ms）は Duration と Init Duration の合計。起動時間も課金対象だった。
 ・入力が3トークンと少ないのは会話の1回目だから。会話を続けると入力履歴は増えていく。
 
@@ -79,11 +79,35 @@ REPORT RequestId:
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：
+- どこまで進んだか：基礎 
+- やったこと：演習の STEP 5 まで実施し、ログ・公開範囲・構成を確認して、推論の月額を試算した
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
+  - 動作：2026-12-06 11:12 UTC（日本時間 20:12）の質問に回答あり。モデル us.amazon.nova-lite-v1:0、
+    入力 3・出力 37 トークン、実行時間 2677 ms（初回のため Init Duration 319 ms を含む）。
+    共有の Bedrock への切り替えはなし
+  - 公開範囲：画面の URL は誰でも開けるが、ログインできるのは allowed_emails のアドレスだけで、
+    サインアップはない。API はトークンなしでは 401（curl で確認）
+  - 構成：CloudFront（配信）、S3（画面ファイル。CloudFront 経由でだけ読める）、Cognito（認証）、
+    API Gateway（入口・トークン確認）、Lambda（処理）、IAM ポリシー（Bedrock の呼び出し権限）、
+    CloudWatch Logs（ログ）。terraform state list で 36 リソースを確認
+  - 月額試算（推論のみ）：
+    - 単価（Amazon Bedrock 公式の料金ページ「地理的クロスリージョン推論およびリージョン内」、
+      米国東部（バージニア北部）、Standard Tier、2026-12-06 に確認）：Nova Lite は
+      入力 0.06 ドル / 100万トークン、出力 0.24 ドル / 100万トークン
+    - 質問数：100 人 × 1 日 10 回 × 20 日 = 20,000 回 / 月
+    - 1 回あたりのトークン数：ログでは入力 3・出力 37 だったが、これは会話の 1 回目。
+      会話を続けると履歴も入力に含まれるため、平均で入力 300・出力 150 と仮定した
+    - 推論の月額 = 20,000 ×（300 × 0.06 ＋ 150 × 0.24）÷ 1,000,000 ≒ 1.08 ドル
+      （ログの値そのままなら ≒ 0.18 ドル）
+    - このほかに Lambda・API Gateway・CloudFront・S3・CloudWatch Logs の料金が利用量に応じてかかる
+      （無料利用枠を引く前の金額）
 - AI ツールを使った箇所と、自分で確かめた範囲：
+  - AI：手順の理解、エラーの切り分け、answer.md の下書き、構成の整理、月額の計算式、単価の下調べ
+  - 自分：コマンドの実行、plan・apply・curl・ログの結果、画面での回答、伏せた値の確認、公式ページでの単価の確認
 - 気づき・疑問：
+  - Bedrock は作るリソースがなく、Lambda に呼び出しの権限を付けるだけだった
+  - Nova Lite と Nova 2 Lite があり、単価が大きく異なる。このため、モデル ID に合うものを慎重に選ぶ必要があった
+
 
 ### 実装 の記録
 
@@ -127,6 +151,6 @@ REPORT RequestId:
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
+- 片付けの状況：後で行う（予定の時期：2026-12-14 ごろ）
 - `terraform destroy` の最後の行：
 - state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
