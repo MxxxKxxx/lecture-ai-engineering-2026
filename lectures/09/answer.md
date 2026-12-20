@@ -7,7 +7,6 @@
 - 使った環境：open-quri（Codespaces） 
              LLM_PROVIDER=gemini
              教材インデックスは aie-index-gemini.zip
-             Quri（quri.omnicamp.us）
 - 使ったモデル（open-quri のとき。トレースの `[versions]` の `model=`）：
              gemini-3.5-flash-lite（prompt=e8bc154203bc、変更なし）
 
